@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import type { Page, PageBlock } from '#shared/types/schema';
-import type { SiteData } from '#shared/types/site-data';
 import { withLeadingSlash, withoutTrailingSlash } from 'ufo';
 import { addLocaleToPath, getNotFoundMessage } from '~/lib/i18n/utils';
-import { DEFAULT_LOCALE } from '~/lib/i18n/config';
+import { useAlternateLanguages, setupAlternateLinks, useSiteDataState } from '~/composables/useAlternateLanguages';
 
 const route = useRoute();
 const { enabled } = useLivePreview();
@@ -49,27 +48,24 @@ if (!page.value || pageError.value) {
 }
 
 // Page-related computed properties
-const pageBlocks = computed(() => (page.value?.blocks as PageBlock[]) || []);
+const pageBlocks = computed((): PageBlock[] => {
+	if (!page.value?.blocks || !Array.isArray(page.value.blocks)) return [];
+	return page.value.blocks.filter(
+		(block): block is PageBlock =>
+			typeof (block as PageBlock).collection === 'string' &&
+			!!(block as PageBlock).item &&
+			typeof (block as PageBlock).item === 'object',
+	);
+});
 
 // Reuse site data (locales) from layout to avoid refetching
-const siteDataState = useState<SiteData | null>('site-data');
-const supportedLocales = computed(() => siteDataState.value?.supportedLocales || [DEFAULT_LOCALE]);
+const { supportedLocales } = useSiteDataState();
 
 // Build alternate language URLs
 const localizedPath = addLocaleToPath(permalink, locale);
 const fullUrl = `${siteUrl}${localizedPath}`;
 
-// Build alternates for all supported locales once
-const alternateLanguages: Record<string, string> = (() => {
-	const alternates: Record<string, string> = {};
-
-	for (const altLocale of supportedLocales.value) {
-		const altPath = addLocaleToPath(permalink, altLocale);
-		alternates[altLocale] = `${siteUrl}${altPath}`;
-	}
-
-	return alternates;
-})();
+const alternateLanguages = useAlternateLanguages(permalink, supportedLocales.value, siteUrl);
 
 // SEO meta for pages
 useSeoMeta({
@@ -82,13 +78,7 @@ useSeoMeta({
 });
 
 // Set alternate language links via useHead
-useHead({
-	link: Object.entries(alternateLanguages).map(([lang, href]) => ({
-		rel: 'alternate',
-		hreflang: lang,
-		href,
-	})),
-});
+setupAlternateLinks(alternateLanguages);
 
 // Helper functions for Visual Editing
 function applyVisualEditing() {

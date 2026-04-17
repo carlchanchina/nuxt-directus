@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import type { Post, DirectusUser } from '#shared/types/schema';
-import type { SiteData } from '#shared/types/site-data';
 import { localizeLink, addLocaleToPath, getNotFoundMessage } from '~/lib/i18n/utils';
-import { DEFAULT_LOCALE } from '~/lib/i18n/config';
+import { useAlternateLanguages, setupAlternateLinks, useSiteDataState } from '~/composables/useAlternateLanguages';
 
 const route = useRoute();
 const { enabled, state } = useLivePreview();
@@ -53,25 +52,14 @@ const relatedPosts = computed(() => data.value?.relatedPosts);
 const author = computed(() => post.value?.author as Partial<DirectusUser>);
 
 // Reuse site data (locales) from layout to avoid refetching
-const siteDataState = useState<SiteData | null>('site-data');
-const supportedLocales = computed(() => siteDataState.value?.supportedLocales || [DEFAULT_LOCALE]);
+const { supportedLocales } = useSiteDataState();
 
 // Build alternate language URLs
 const blogPath = `/blog/${slug}`;
 const localizedPath = addLocaleToPath(blogPath, locale);
 const postUrl = `${siteUrl}${localizedPath}`;
 
-// Build alternates for all supported locales once
-const alternateLanguages: Record<string, string> = (() => {
-	const alternates: Record<string, string> = {};
-
-	for (const altLocale of supportedLocales.value) {
-		const altPath = addLocaleToPath(blogPath, altLocale);
-		alternates[altLocale] = `${siteUrl}${altPath}`;
-	}
-
-	return alternates;
-})();
+const alternateLanguages = useAlternateLanguages(blogPath, supportedLocales.value, siteUrl);
 
 onMounted(() => {
 	if (!isVisualEditingEnabled.value) return;
@@ -90,13 +78,7 @@ useSeoMeta({
 });
 
 // Set alternate language links via useHead
-useHead({
-	link: Object.entries(alternateLanguages).map(([lang, href]) => ({
-		rel: 'alternate',
-		hreflang: lang,
-		href,
-	})),
-});
+setupAlternateLinks(alternateLanguages);
 
 const notFoundMessage = computed(() => getNotFoundMessage(locale, 'post'));
 </script>
